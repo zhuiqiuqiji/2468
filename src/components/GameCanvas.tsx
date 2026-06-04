@@ -1,6 +1,7 @@
 import { useRef, useEffect, useCallback } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { BALL_RADIUS, VELOCITY_SCALE } from '@/utils/physics';
+import { drawCelestialBody } from '@/utils/render';
 
 const STAR_COUNT = 200;
 const MAX_TRAIL = 120;
@@ -35,22 +36,11 @@ export default function GameCanvas() {
   const lastTickRef = useRef<number>(0);
 
   const phase = useGameStore((s) => s.phase);
-  const ball = useGameStore((s) => s.ball);
-  const startPos = useGameStore((s) => s.startPos);
-  const dragEnd = useGameStore((s) => s.dragEnd);
-  const trajectory = useGameStore((s) => s.trajectory);
-  const collectedTargets = useGameStore((s) => s.collectedTargets);
-  const trail = useGameStore((s) => s.trail);
-  const canvasWidth = useGameStore((s) => s.canvasWidth);
-  const canvasHeight = useGameStore((s) => s.canvasHeight);
-  const currentLevelIndex = useGameStore((s) => s.currentLevelIndex);
   const tick = useGameStore((s) => s.tick);
   const onMouseDown = useGameStore((s) => s.onMouseDown);
   const onMouseMove = useGameStore((s) => s.onMouseMove);
   const onMouseUp = useGameStore((s) => s.onMouseUp);
   const setCanvasSize = useGameStore((s) => s.setCanvasSize);
-
-  const level = useGameStore((s) => s.getCurrentLevel());
 
   const getCanvasPos = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
@@ -94,12 +84,6 @@ export default function GameCanvas() {
   }, [setCanvasSize]);
 
   useEffect(() => {
-    if (starsRef.current.length === 0 && canvasWidth > 0) {
-      starsRef.current = generateStars(canvasWidth, canvasHeight);
-    }
-  }, [canvasWidth, canvasHeight]);
-
-  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -125,6 +109,7 @@ export default function GameCanvas() {
       const currentCollected = useGameStore.getState().collectedTargets;
       const currentTrail = useGameStore.getState().trail;
       const currentLevel = useGameStore.getState().getCurrentLevel();
+      const currentElapsedTime = useGameStore.getState().elapsedTime;
 
       ctx.clearRect(0, 0, w, h);
 
@@ -163,38 +148,26 @@ export default function GameCanvas() {
         ctx.fill();
       }
 
-      for (const planet of currentLevel.planets) {
-        const glowSize = planet.radius * 3;
-        const glow = ctx.createRadialGradient(planet.x, planet.y, planet.radius * 0.5, planet.x, planet.y, glowSize);
-        glow.addColorStop(0, planet.glowColor);
-        glow.addColorStop(0.5, planet.glowColor.replace(/[\d.]+\)$/, '0.1)'));
-        glow.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.beginPath();
-        ctx.arc(planet.x, planet.y, glowSize, 0, Math.PI * 2);
-        ctx.fillStyle = glow;
-        ctx.fill();
+      for (const body of currentLevel.planets) {
+        drawCelestialBody(ctx, body, t);
+      }
 
-        const pGrad = ctx.createRadialGradient(
-          planet.x - planet.radius * 0.3,
-          planet.y - planet.radius * 0.3,
-          planet.radius * 0.1,
-          planet.x,
-          planet.y,
-          planet.radius
-        );
-        pGrad.addColorStop(0, '#ffffff40');
-        pGrad.addColorStop(0.3, planet.color);
-        pGrad.addColorStop(1, '#00000060');
-        ctx.beginPath();
-        ctx.arc(planet.x, planet.y, planet.radius, 0, Math.PI * 2);
-        ctx.fillStyle = pGrad;
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(planet.x, planet.y, planet.radius, 0, Math.PI * 2);
-        ctx.strokeStyle = planet.color + '40';
-        ctx.lineWidth = 2;
-        ctx.stroke();
+      const wormholes = currentLevel.planets.filter((p) => p.type === 'wormhole');
+      const drawn = new Set<string>();
+      for (const wh of wormholes) {
+        if (drawn.has(wh.wormholePairId || '')) continue;
+        const pair = wormholes.find((p) => p.wormholePairId === wh.wormholePairId && p.id !== wh.id);
+        if (pair) {
+          ctx.beginPath();
+          ctx.moveTo(wh.x, wh.y);
+          ctx.lineTo(pair.x, pair.y);
+          ctx.strokeStyle = 'rgba(0,212,255,0.1)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 8]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          drawn.add(wh.wormholePairId || '');
+        }
       }
 
       for (let i = 0; i < currentLevel.targets.length; i++) {
@@ -243,23 +216,51 @@ export default function GameCanvas() {
       }
 
       if (currentTrajectory.length > 1 && currentPhase === 'aiming') {
-        ctx.beginPath();
-        ctx.moveTo(currentTrajectory[0].x, currentTrajectory[0].y);
-        for (let i = 1; i < currentTrajectory.length; i++) {
-          ctx.lineTo(currentTrajectory[i].x, currentTrajectory[i].y);
-        }
-        ctx.strokeStyle = 'rgba(0,212,255,0.5)';
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([6, 4]);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        const totalSteps = currentTrajectory.length;
+        const timePerStep = (1 / 60) * 4;
+        const totalTime = totalSteps * timePerStep;
 
-        for (let i = 0; i < currentTrajectory.length; i += 30) {
-          const alpha = 1 - i / currentTrajectory.length;
+        for (let i = 1; i < currentTrajectory.length; i++) {
+          const progress = i / currentTrajectory.length;
+          const alpha = (1 - progress) * 0.6;
+          ctx.beginPath();
+          ctx.moveTo(currentTrajectory[i - 1].x, currentTrajectory[i - 1].y);
+          ctx.lineTo(currentTrajectory[i].x, currentTrajectory[i].y);
+          ctx.strokeStyle = `rgba(0,212,255,${alpha})`;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        for (let i = 0; i < currentTrajectory.length; i += 20) {
+          const progress = i / currentTrajectory.length;
+          const timeAtPoint = (i * timePerStep).toFixed(1);
+          const alpha = 1 - progress;
           ctx.beginPath();
           ctx.arc(currentTrajectory[i].x, currentTrajectory[i].y, 2, 0, Math.PI * 2);
           ctx.fillStyle = `rgba(0,212,255,${alpha * 0.6})`;
           ctx.fill();
+
+          if (i % 60 === 0 && i > 0) {
+            ctx.font = '9px "Orbitron", sans-serif';
+            ctx.fillStyle = `rgba(0,212,255,${alpha * 0.5})`;
+            ctx.textAlign = 'center';
+            ctx.fillText(`${timeAtPoint}s`, currentTrajectory[i].x, currentTrajectory[i].y - 8);
+          }
+        }
+
+        if (currentStartPos && currentDragEnd) {
+          const len = Math.sqrt(
+            (currentDragEnd.x - currentStartPos.x) ** 2 +
+            (currentDragEnd.y - currentStartPos.y) ** 2
+          );
+          if (len > 10) {
+            const timeLabel = totalTime.toFixed(1);
+            const lastPt = currentTrajectory[currentTrajectory.length - 1];
+            ctx.font = '10px "Orbitron", sans-serif';
+            ctx.fillStyle = 'rgba(0,212,255,0.5)';
+            ctx.textAlign = 'left';
+            ctx.fillText(`预测: ${timeLabel}s`, lastPt.x + 8, lastPt.y - 4);
+          }
         }
       }
 
@@ -374,6 +375,15 @@ export default function GameCanvas() {
         }
       }
 
+      if (currentPhase === 'running') {
+        ctx.font = '11px "Orbitron", sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.4)';
+        ctx.textAlign = 'right';
+        const runningFrames = useGameStore.getState().runningFrames;
+        const elapsed = (runningFrames / 60).toFixed(1);
+        ctx.fillText(`${elapsed}s`, w - 12, 20);
+      }
+
       if (currentPhase === 'idle') {
         ctx.font = '14px "Noto Sans SC", sans-serif';
         ctx.fillStyle = 'rgba(255,255,255,0.5)';
@@ -386,7 +396,7 @@ export default function GameCanvas() {
 
     animFrameRef.current = requestAnimationFrame(renderFrame);
     return () => cancelAnimationFrame(animFrameRef.current);
-  }, [phase, tick, level, canvasWidth, canvasHeight, currentLevelIndex]);
+  }, [phase, tick]);
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {

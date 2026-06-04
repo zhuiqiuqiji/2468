@@ -1,33 +1,73 @@
 import { useGameStore } from '@/store/gameStore';
 import { levels } from '@/utils/levels';
-import { RotateCcw, ChevronRight, ChevronLeft } from 'lucide-react';
+import { RotateCcw, ChevronRight, ChevronLeft, Wrench, Trophy } from 'lucide-react';
+
+const TYPE_ICONS: Record<string, string> = {
+  planet: '🪐',
+  blackhole: '⚫',
+  wormhole: '🌀',
+  repulsor: '💥',
+};
 
 export default function LevelPanel() {
   const currentLevelIndex = useGameStore((s) => s.currentLevelIndex);
   const phase = useGameStore((s) => s.phase);
   const collectedTargets = useGameStore((s) => s.collectedTargets);
   const attempts = useGameStore((s) => s.attempts);
+  const elapsedTime = useGameStore((s) => s.elapsedTime);
+  const appView = useGameStore((s) => s.appView);
   const resetLevel = useGameStore((s) => s.resetLevel);
   const nextLevel = useGameStore((s) => s.nextLevel);
   const selectLevel = useGameStore((s) => s.selectLevel);
+  const setAppView = useGameStore((s) => s.setAppView);
 
   const level = levels[currentLevelIndex];
   const totalTargets = level.targets.length;
   const collected = collectedTargets.size;
   const progress = totalTargets > 0 ? (collected / totalTargets) * 100 : 0;
 
+  const bodyTypes = [...new Set(level.planets.map((p) => p.type))];
+
   return (
     <div className="flex flex-col gap-4 p-4">
+      <div className="flex gap-1">
+        <button
+          onClick={() => setAppView('game')}
+          className={`flex-1 px-2 py-1.5 rounded-lg text-xs transition-all duration-200 font-['Orbitron'] tracking-wider
+            ${appView === 'game' ? 'bg-violet-500/30 text-violet-200' : 'bg-white/5 text-white/30 hover:bg-white/10'}`}
+        >
+          游戏
+        </button>
+        <button
+          onClick={() => setAppView('editor')}
+          className={`flex-1 px-2 py-1.5 rounded-lg text-xs transition-all duration-200 flex items-center justify-center gap-1
+            ${appView === 'editor' ? 'bg-violet-500/30 text-violet-200' : 'bg-white/5 text-white/30 hover:bg-white/10'}`}
+        >
+          <Wrench size={10} />
+          编辑
+        </button>
+        <button
+          onClick={() => setAppView('leaderboard')}
+          className={`flex-1 px-2 py-1.5 rounded-lg text-xs transition-all duration-200 flex items-center justify-center gap-1
+            ${appView === 'leaderboard' ? 'bg-yellow-500/30 text-yellow-200' : 'bg-white/5 text-white/30 hover:bg-white/10'}`}
+        >
+          <Trophy size={10} />
+          榜单
+        </button>
+      </div>
+
+      <div className="h-px bg-gradient-to-r from-transparent via-violet-500/30 to-transparent" />
+
       <div className="text-xs tracking-[0.2em] uppercase text-violet-400/70 font-['Orbitron']">
         关卡选择
       </div>
-      <div className="flex gap-2 flex-wrap">
+      <div className="flex gap-1.5 flex-wrap">
         {levels.map((l, i) => (
           <button
             key={l.id}
-            onClick={() => selectLevel(i)}
+            onClick={() => { selectLevel(i); setAppView('game'); }}
             className={`
-              w-9 h-9 rounded-lg text-sm font-bold transition-all duration-200
+              w-8 h-8 rounded-lg text-xs font-bold transition-all duration-200
               ${i === currentLevelIndex
                 ? 'bg-violet-500/40 text-violet-200 ring-1 ring-violet-400/50 shadow-lg shadow-violet-500/20'
                 : 'bg-white/5 text-white/40 hover:bg-white/10 hover:text-white/60'
@@ -49,6 +89,17 @@ export default function LevelPanel() {
         <div className="text-sm text-white/50 mt-1 leading-relaxed">{level.description}</div>
       </div>
 
+      <div className="flex gap-1.5 flex-wrap">
+        {bodyTypes.map((type) => (
+          <span
+            key={type}
+            className="px-2 py-0.5 rounded-full bg-white/5 text-xs text-white/40"
+          >
+            {TYPE_ICONS[type] || '🌍'} {type === 'planet' ? '行星' : type === 'blackhole' ? '黑洞' : type === 'wormhole' ? '虫洞' : '斥力星'}
+          </span>
+        ))}
+      </div>
+
       <div className="h-px bg-gradient-to-r from-transparent via-violet-500/30 to-transparent" />
 
       <div>
@@ -66,8 +117,9 @@ export default function LevelPanel() {
         </div>
       </div>
 
-      <div className="text-xs text-white/30">
-        尝试次数: <span className="text-orange-400 font-['Orbitron']">{attempts[currentLevelIndex]}</span>
+      <div className="flex gap-4 text-xs text-white/30">
+        <span>尝试: <span className="text-orange-400 font-['Orbitron']">{attempts[currentLevelIndex]}</span></span>
+        <span>用时: <span className="text-cyan-400 font-['Orbitron']">{elapsedTime > 0 ? `${elapsedTime.toFixed(1)}s` : '--'}</span></span>
       </div>
 
       <div className="flex gap-2 mt-2">

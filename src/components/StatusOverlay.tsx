@@ -8,6 +8,7 @@ export default function StatusOverlay() {
   const resetLevel = useGameStore((s) => s.resetLevel);
   const nextLevel = useGameStore((s) => s.nextLevel);
   const attempts = useGameStore((s) => s.attempts);
+  const elapsedTime = useGameStore((s) => s.elapsedTime);
 
   if (phase !== 'success' && phase !== 'failed') return null;
 
@@ -45,8 +46,9 @@ export default function StatusOverlay() {
             ))}
           </div>
 
-          <div className="text-sm text-white/40 font-['Orbitron']">
-            尝试次数: {attemptCount}
+          <div className="flex gap-4 text-sm text-white/40 font-['Orbitron']">
+            <span>尝试: {attemptCount}</span>
+            <span>用时: {elapsedTime.toFixed(1)}s</span>
           </div>
 
           <div className="bg-white/[0.05] rounded-xl p-4 max-w-xs text-center ring-1 ring-white/10">
@@ -84,6 +86,11 @@ export default function StatusOverlay() {
     );
   }
 
+  const hasBlackhole = level.planets.some((p) => p.type === 'blackhole');
+  const failMessage = hasBlackhole
+    ? '小球被黑洞吞噬或飞出了边界'
+    : '小球撞上了行星或飞出了边界';
+
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
@@ -91,18 +98,20 @@ export default function StatusOverlay() {
         <div className="flex items-center gap-2">
           <AlertTriangle size={28} className="text-red-400" />
           <h2 className="text-2xl font-bold text-white font-['Orbitron'] tracking-wider">
-            {phase === 'failed' ? '任务失败' : ''}
+            任务失败
           </h2>
         </div>
 
         <div className="text-sm text-white/40">
-          {phase === 'failed' ? '小球撞上了行星或飞出了边界' : ''}
+          {failMessage}
         </div>
 
         <div className="bg-white/[0.05] rounded-xl p-3 text-center ring-1 ring-white/10 max-w-xs">
           <div className="text-xs text-orange-400/70 mb-1 font-['Orbitron'] tracking-wider">提示</div>
           <div className="text-sm text-white/50 leading-relaxed">
-            调整起始位置或速度大小，利用引力改变轨迹
+            {hasBlackhole
+              ? '远离黑洞事件视界，利用引力弯曲轨迹'
+              : '调整起始位置或速度大小，利用引力改变轨迹'}
           </div>
         </div>
 
